@@ -11,17 +11,14 @@
 /**
  * Command type
  */
-enum command_type
-{
+enum command_type {
     COMMAND_UNINIT = 0,
     COMMAND_INIT,
     COMMAND_NOP,
     COMMAND_NOVA_SEARCH_RBTREE,
-    COMMAND_NOVA_DL_LOOKUP,
+    COMMAND_VFS_SEARCH_DCACHE,
     COMMAND_NOVA_FILE_R,
-	COMMAND_NOVA_FILE_R_EXT,
     COMMAND_NOVA_FILE_W,
-    COMMAND_NOVA_FILE_EXT,
     COMMAND_DONE,
 };
 
@@ -41,24 +38,34 @@ static inline void clflush(uint64_t addr, uint32_t size)
  *     REG 0: found (1: found, 0: not found)
  *     REG 1: curr physical address
  */
-void kernel_nova_search_rbtree(volatile uint8_t cmd_index);
+void kernel_nova_search_rbtree(void);
 
 /**
  * Input:
- *     REG 0: struct dl_dir_lookup_entry first node virtual address
- *     REG 1: struct qstr virtual address
- *     REG 2: cred->fsuid
- *     REG 3: cred->fsgid
+ *     REG 0: parent dentry virtual address
+ *     REG 1: struct hlist_bl_node first node virtual address
+ *     REG 2: uint64_t hashlen
+ *     REG 3: name string starting physical address
  * Output:
- *     REG 0: three possible return value:
- *              1. found, return ino number
- *              2. not found, ruturn 0 (there is no ino "0" inode in NOVA fs)
- *              3. permission check fail, return -1
+ *     REG 0: found (1: found, 0: not found)
+ *     REG 1: dentry physical address
+ *     REG 2: unsigned dentry sequence number
  */
-void kernel_dl_lookup_and_check(volatile uint8_t cmd_index);
+void kernel_vfs_search_dcache(void);
 
-void kernel_nova_file_r(volatile uint8_t cmd_index);
-void kernel_nova_file_r_ext(volatile uint8_t cmd_index);
+/**
+ * Input:
+ *     REG 0: page global directory (PGD) entry value
+ *     REG 1: destination virtual address (user space)
+ *     REG 2: source physical address (kernel space)
+ *     REG 3: size
+ * Output:
+ *     None
+ *
+ * Assume the page table has been pinned into memory
+ */
+void kernel_nova_file_r(void);
+
 /**
  * Input:
  *     REG 0: page global directory (PGD) entry value
@@ -70,6 +77,6 @@ void kernel_nova_file_r_ext(volatile uint8_t cmd_index);
  *
  * Assume the page table has been pinned into memory
  */
-void kernel_nova_file_w(volatile uint8_t cmd_index);
-void kernel_nova_file_w_ext(volatile uint8_t cmd_index);
+void kernel_nova_file_w(void);
+
 #endif /* __PIM_KERNEL_H__ */

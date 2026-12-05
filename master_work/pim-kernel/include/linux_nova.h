@@ -1,14 +1,13 @@
 #ifndef __LINUX_NOVA_H__
 #define __LINUX_NOVA_H__
 
-#include "linux_rbtree.h"
 #include "linux_types.h"
+#include "linux_rbtree.h"
 
 /**
  * A node in the RB tree representing a range of pages
  */
-struct nova_range_node
-{
+struct nova_range_node {
     struct rb_node node;
 
     /**
@@ -18,17 +17,14 @@ struct nova_range_node
     void *vma;
 
     unsigned long mmap_entry;
-    union
-    {
+    union {
         /* Block, inode */
-        struct
-        {
+        struct {
             unsigned long range_low;
             unsigned long range_high;
         };
         /* Dir node */
-        struct
-        {
+        struct {
             unsigned long hash;
             void *direntry;
         };
