@@ -370,7 +370,6 @@ def config_fspim_mem(options, system):
         from pim import PIM
         # multistack pim
         subsystem = PIM.build_pim_mem_subsystem(options, system)
-        # TODO
         # xbar = subsystem[0].xbar
     else:
         subsystem = system
@@ -408,6 +407,7 @@ def config_fspim_mem(options, system):
 
     nvm_intfs = []
     mem_ctrls = []
+    subsystem_mem_ctrl = [[]]
 
     if opt_elastic_trace_en and not issubclass(intf, m5.objects.SimpleMemory):
         fatal("When elastic trace is enabled, configure mem-type as "
@@ -423,107 +423,101 @@ def config_fspim_mem(options, system):
     from m5.objects import AddrRange
     mem_type_ranges = []
     mem_type_ranges_cls = []
+    dram_ctrls_num = 0
+    print(system.mem_ranges[0].start)
+    print(system.mem_ranges[0].end)
+    print(system.mem_ranges[1].start)
+    print(system.mem_ranges[1].end)
+    print(opt_dram_nvm_start)
+    print(dram_nvm_end)
+    # Always assume Memory > 3GB in hybrid memory architecture and single stack
+    if (len(system.mem_ranges) != 2 or options.pim_stack_num != 1):
+        fatal("Memory <= 3GB in hybrid memory architecture or not single stack specified")
+
     for r in system.mem_ranges:
         start = int(r.start)
         end = int(r.end)
         print('start_type: ' + str(type(start)))
         print('size: ' + str(type(opt_dram_nvm_start - start)))
         if options.dram_nvm and start <= opt_dram_nvm_start \
-           and dram_nvm_end <= end:
+           and end >= dram_nvm_end:
             if start != opt_dram_nvm_start:
                 mem_type_ranges.append(AddrRange(start,
                                                  size = opt_dram_nvm_start - \
                                                         start))
                 mem_type_ranges_cls.append(intf)
+                subsystem_mem_ctrl[0].append(dram_ctrls_num)
+                dram_ctrls_num += 1
 
-            pim_nvmsize = int((dram_nvm_end - opt_dram_nvm_start + 1) / options.pim_stack_num)
-            for i in range(options.pim_stack_num):
-                mem_type_ranges.append(AddrRange(opt_dram_nvm_start + pim_nvmsize * i,
-                                                        size = pim_nvmsize))
-                mem_type_ranges_cls.append(dn_intf)
-
-
-
-            if dram_nvm_end != (end-1):
-                mem_type_ranges.append(AddrRange(dram_nvm_end + 1,
-                                                 size = end - dram_nvm_end))
+                pim_nvmsize = int((dram_nvm_end - opt_dram_nvm_start + 1) / options.pim_stack_num)
+                mem_type_ranges.append(AddrRange(opt_dram_nvm_start, size = pim_nvmsize))
                 mem_type_ranges_cls.append(intf)
+                subsystem_mem_ctrl[0].append(dram_ctrls_num)
+                dram_ctrls_num += 1
+
+                if dram_nvm_end != (end-1):
+                    mem_type_ranges.append(AddrRange(dram_nvm_end + 1,
+                                                 size = end - dram_nvm_end))
+                    mem_type_ranges_cls.append(intf)
+                    subsystem_mem_ctrl[0].append(dram_ctrls_num)
+                    dram_ctrls_num += 1
         else:
             mem_type_ranges.append(r)
             mem_type_ranges_cls.append(intf)
+            subsystem_mem_ctrl[0].append(dram_ctrls_num)
+            dram_ctrls_num += 1
 
     # For every range (most systems will only have one), create an
     # array of memory interfaces and set their parameters to match
     # their address mapping in the case of a DRAM
-    range_iter = 0
+
+    for r in range(len(subsystem_mem_ctrl[0])):
+        print(subsystem_mem_ctrl[0][r])
+
     for r in range(len(mem_type_ranges)):
-        # As the loops iterates across ranges, assign them alternatively
-        # to DRAM and NVM if both configured, starting with DRAM
-        range_iter += 1
-
         for i in range(nbr_mem_ctrls):
-            if opt_mem_type and (not opt_nvm_type or range_iter % 2 != 0):
-                # Create the DRAM interface
-                dram_intf = create_mem_intf(mem_type_ranges_cls[r],
-                                            mem_type_ranges[r], i,
-                                            intlv_bits, intlv_size,
-                                            opt_xor_low_bit)
+            # Create the DRAM interface
+            dram_intf = create_mem_intf(mem_type_ranges_cls[r],
+                                        mem_type_ranges[r], i,
+                                        intlv_bits, intlv_size,
+                                        opt_xor_low_bit)
 
-                # Set the number of ranks based on the command-line
-                # options if it was explicitly set
-                if issubclass(mem_type_ranges_cls[r],
-                              m5.objects.DRAMInterface) and \
-                   opt_mem_ranks:
-                    dram_intf.ranks_per_channel = opt_mem_ranks
+            # Set the number of ranks based on the command-line
+            # options if it was explicitly set
+            if issubclass(mem_type_ranges_cls[r],
+                            m5.objects.DRAMInterface) and \
+                opt_mem_ranks:
+                dram_intf.ranks_per_channel = opt_mem_ranks
 
-                # Enable low-power DRAM states if option is set
-                if issubclass(intf, m5.objects.DRAMInterface):
-                    dram_intf.enable_dram_powerdown = opt_dram_powerdown
+            # Enable low-power DRAM states if option is set
+            if issubclass(intf, m5.objects.DRAMInterface):
+                dram_intf.enable_dram_powerdown = opt_dram_powerdown
 
-                if opt_elastic_trace_en:
-                    dram_intf.latency = '1ns'
-                    print("For elastic trace, over-riding Simple Memory "
-                        "latency to 1ns.")
+            if opt_elastic_trace_en:
+                dram_intf.latency = '1ns'
+                print("For elastic trace, over-riding Simple Memory "
+                    "latency to 1ns.")
 
-                if options.pim_se:
-                    dram_intf.mem_bw_ratio = options.pim_bandwidth_ratio
+            if options.pim_se:
+                dram_intf.mem_bw_ratio = options.pim_bandwidth_ratio
 
-                # Create the controller that will drive the interface
-                mem_ctrl = dram_intf.controller()
-                if options.pim_se:
-                    mem_ctrl.bw_ratio = options.pim_bandwidth_ratio
-                mem_ctrls.append(mem_ctrl)
-
-            elif opt_nvm_type and (not opt_mem_type or range_iter % 2 == 0):
-                nvm_intf = create_mem_intf(n_intf, r, i,
-                    intlv_bits, intlv_size, opt_xor_low_bit)
-
-                # Set the number of ranks based on the command-line
-                # options if it was explicitly set
-                if issubclass(n_intf, m5.objects.NVMInterface) and \
-                   opt_nvm_ranks:
-                    nvm_intf.ranks_per_channel = opt_nvm_ranks
-
-                # Create a controller if not sharing a channel with DRAM
-                # in which case the controller has already been created
-                if not opt_hybrid_channel:
-                    mem_ctrl = m5.objects.MemCtrl()
-                    mem_ctrl.nvm = nvm_intf
-
-                    mem_ctrls.append(mem_ctrl)
-                else:
-                    nvm_intfs.append(nvm_intf)
+            # Create the controller that will drive the interface
+            mem_ctrl = dram_intf.controller()
+            if options.pim_se:
+                mem_ctrl.bw_ratio = options.pim_bandwidth_ratio
+            mem_ctrls.append(mem_ctrl)
 
     # hook up NVM interface when channel is shared with DRAM + NVM
-    for i in range(len(nvm_intfs)):
-        mem_ctrls[i].nvm = nvm_intfs[i]
+    #for i in range(len(nvm_intfs)):
+    #    mem_ctrls[i].nvm = nvm_intfs[i]
 
     # Connect the controller to the xbar port
+    print("# of memory controllers: ", len(mem_ctrls))
+
     if options.pim_se:
-        for s in range(options.pim_stack_num):
-            mem_ctrls[options.pim_stack_num-s+1].port = subsystem[s].xbar.mem_side_ports
-        for i in range(len(mem_ctrls) - options.pim_stack_num):
-            mem_ctrls[i].port = subsystem[options.pim_stack_num].xbar.mem_side_ports
+        for s in range(len(mem_ctrls)):
+            print(mem_ctrls[subsystem_mem_ctrl[0][s]].dram.range)
+            mem_ctrls[subsystem_mem_ctrl[0][s]].port = subsystem[0].xbar.mem_side_ports
     else:
         for i in range(len(mem_ctrls)):
             # Connect the controllers to the membus
@@ -531,7 +525,18 @@ def config_fspim_mem(options, system):
 
     # for mc in mem_ctrls:
     #     print(mc.dram.range)
+    '''
+    for s, stack in enumerate(subsystem_mem_ctrl):
+        subsystem[s].mem_ctrls = [mem_ctrls[subsystem_mem_ctrl[s][r]] for r in range(len(stack))]
+        subsystem[s].bridge.ranges = [mem_ctrls[subsystem_mem_ctrl[s][r]].dram.range for r in range(len(stack))]
+    '''
+    subsystem[0].mem_ctrls = [mem_ctrls[subsystem_mem_ctrl[0][s]] for s in range(len(mem_ctrls))]
+    subsystem[0].bridge.ranges = [mem_ctrls[subsystem_mem_ctrl[0][s]].dram.range for s in range(len(mem_ctrls))]
 
+    for s in range(len(mem_ctrls)):
+        print(subsystem[0].mem_ctrls[s])
+        print(subsystem[0].bridge.ranges[s])
+    '''
     for i in range(options.pim_stack_num):
         subsystem[i].mem_ctrls = mem_ctrls[options.pim_stack_num-i+1]
         subsystem[i].bridge.ranges = mem_ctrls[options.pim_stack_num-i+1].dram.range
@@ -540,6 +545,7 @@ def config_fspim_mem(options, system):
     dram_ctrls_num = len(mem_ctrls) - options.pim_stack_num
     subsystem[options.pim_stack_num].mem_ctrls = [mem_ctrls[i] for i in range(dram_ctrls_num)]
     subsystem[options.pim_stack_num].bridge.ranges = [subsystem[options.pim_stack_num].mem_ctrls[i].dram.range for i in range(dram_ctrls_num)]
+    '''
 
 def config_fspim_hybridstack_mem(options, system):
     """
