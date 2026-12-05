@@ -1,8 +1,7 @@
 #ifndef __LINUX_SEQLOCK_H__
 #define __LINUX_SEQLOCK_H__
 
-typedef struct seqcount
-{
+typedef struct seqcount {
     unsigned sequence;
 } seqcount_t;
 

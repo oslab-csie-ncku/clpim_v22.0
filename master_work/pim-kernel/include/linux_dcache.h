@@ -1,26 +1,18 @@
 #ifndef __LINUX_DCACHE_H__
 #define __LINUX_DCACHE_H__
 
-#include "linux_list_bl.h"
-#include "linux_seqlock.h"
 #include "linux_types.h"
+#include "linux_seqlock.h"
+#include "linux_list_bl.h"
 
 #define bytemask_from_count(cnt) (~(~0ul << (cnt)*8))
 
-struct qstr
-{	union {
-		struct {
-			uint32_t len;
-            uint32_t hash;
-		};
-		uint64_t hash_len;
-	};
+struct qstr {
+    uint64_t hash_len;
     const unsigned char *name;
 };
 
-struct dentry_lookup
-{
-    // contain lookup touched fields only
+struct dentry_lookup { // contain lookup touched fields only
     /* RCU lookup touched fields */
     unsigned int d_flags;        /* protected by d_lock */
     seqcount_t d_seq;            /* per dentry seqlock */

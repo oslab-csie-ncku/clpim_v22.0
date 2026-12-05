@@ -1,8 +1,8 @@
 #ifndef __LINUX_PGTABLE_H__
 #define __LINUX_PGTABLE_H__
 
-#include "linux_stddef.h"
 #include "linux_types.h"
+#include "linux_stddef.h"
 
 #define PGDIR_SHIFT 39
 #define PUD_SHIFT   30
@@ -41,18 +41,10 @@ typedef uint64_t pudval_t;
 typedef uint64_t pmdval_t;
 typedef uint64_t pteval_t;
 
-typedef struct
-{
-    pgdval_t pgdval; } pgd_t;
-typedef struct
-{
-    pudval_t pudval; } pud_t;
-typedef struct
-{
-    pmdval_t pmdval; } pmd_t;
-typedef struct
-{
-    pteval_t pteval; } pte_t;
+typedef struct { pgdval_t pgdval; } pgd_t;
+typedef struct { pudval_t pudval; } pud_t;
+typedef struct { pmdval_t pmdval; } pmd_t;
+typedef struct { pteval_t pteval; } pte_t;
 
 /**
  * pud utilities
